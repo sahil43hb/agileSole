@@ -9,6 +9,7 @@ import { slugify } from "@/shared/money";
 import { AppSelect } from "@/components/ui/app-select";
 import { SwitchTrack } from "@/components/ui/switch";
 import { toast, toastApiError } from "@/components/ui/toast";
+import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { useCan } from "@/components/admin/access";
 import { useStoreIdentity } from "@/components/store-identity";
 import { defaultProductTypeId, openFootwearIds, typeSelectOptions } from "@/shared/product-types";
@@ -105,7 +106,7 @@ export function ProductForm({
   const [description, setDescription] = useState<Loc>(initial?.description || { en: "", ur: "" });
   const [fitNote, setFitNote] = useState<Loc>(initial?.fitNote || { en: "", ur: "" });
   const [slug, setSlug] = useState(initial?.slug || "");
-  const [gender, setGender] = useState(initial?.gender || "kids");
+  const [gender, setGender] = useState(initial?.gender || "women");
   const [type, setType] = useState(initial?.type || defaultProductTypeId(productTypes));
   const [status, setStatus] = useState(initial?.status || "active");
   const [featured, setFeatured] = useState(Boolean(initial?.featured));
@@ -118,6 +119,7 @@ export function ProductForm({
   );
   const [images, setImages] = useState<string[]>(initial?.images || []);
   const [imageUrl, setImageUrl] = useState("");
+  const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const [colors, setColors] = useState<{ name: string; hex: string }[]>(() => {
     const map = new Map<string, string>();
     for (const v of initial?.variants || []) {
@@ -147,6 +149,7 @@ export function ProductForm({
     }
     return next;
   });
+  const [bulkPrice, setBulkPrice] = useState("");
   const [bulkCost, setBulkCost] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -201,6 +204,15 @@ export function ProductForm({
 
   function cell(key: string): GridCell {
     return grid[key] || { price: "4990", compareAt: "", cost: "", onHand: "5", sku: "" };
+  }
+
+  function applyToAll(patch: Partial<Pick<GridCell, "price" | "cost">>) {
+    if (!keys.length) return;
+    const next = { ...grid };
+    for (const key of keys) {
+      next[key] = { ...cell(key), ...patch };
+    }
+    setGrid(next);
   }
 
   function generate() {
@@ -354,20 +366,34 @@ export function ProductForm({
           <section className={card}>
             <h2 className="text-sm font-semibold tracking-tight">Photos</h2>
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-              {images.map((src) => (
-                <button
-                  key={src}
-                  type="button"
-                  className="group relative aspect-square overflow-hidden rounded-2xl bg-[#f4f7f5]"
-                  onClick={() => setImages(images.filter((i) => i !== src))}
-                  title="Remove"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="h-full w-full object-cover" />
-                  <span className="absolute inset-0 flex items-center justify-center bg-ink/50 opacity-0 transition group-hover:opacity-100">
-                    <X className="h-5 w-5 text-white" />
-                  </span>
-                </button>
+              {images.map((src, i) => (
+                <div key={`${src}-${i}`} className="group relative aspect-square overflow-hidden rounded-2xl bg-[#f4f7f5]">
+                  <button
+                    type="button"
+                    className="h-full w-full"
+                    onClick={() => setPhotoIndex(i)}
+                    title="View photo"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt="" className="h-full w-full object-cover" />
+                  </button>
+                  <button
+                    type="button"
+                    className="absolute end-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-ink shadow-sm"
+                    title="Remove"
+                    aria-label="Remove photo"
+                    onClick={() => {
+                      setImages(images.filter((item) => item !== src));
+                      setPhotoIndex((open) => {
+                        if (open == null) return open;
+                        if (open === i) return null;
+                        return open > i ? open - 1 : open;
+                      });
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               ))}
               <label className="relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border border-dashed border-[var(--admin-line)] bg-[#f7f8f7] text-ink-muted hover:border-brand hover:text-brand-dark">
                 <ImagePlus className="h-5 w-5" />
@@ -403,6 +429,15 @@ export function ProductForm({
                 Add URL
               </button>
             </div>
+            {photoIndex != null && images[photoIndex] ? (
+              <ImageLightbox
+                images={images}
+                index={photoIndex}
+                alt={title.en || "Product photo"}
+                onClose={() => setPhotoIndex(null)}
+                onIndex={setPhotoIndex}
+              />
+            ) : null}
           </section>
 
           <section className={card}>
@@ -485,36 +520,61 @@ export function ProductForm({
                 })}
               </div>
             </div>
-            <div className="flex flex-wrap items-end gap-2 rounded-xl bg-[#f7f8f7] p-3">
-              <label className="min-w-[10rem] flex-1 text-[13px] font-medium text-ink-muted">
-                Cost (what you pay)
-                <input
-                  className={`${field} mt-1`}
-                  inputMode="numeric"
-                  placeholder="e.g. 2800"
-                  value={bulkCost}
-                  onChange={(e) => setBulkCost(e.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                className="h-11 rounded-xl border border-[var(--admin-line)] bg-white px-4 text-sm font-medium"
-                onClick={() => {
-                  if (!bulkCost) return;
-                  const next = { ...grid };
-                  for (const key of keys) {
-                    const prev = cell(key);
-                    next[key] = { ...prev, cost: bulkCost };
-                  }
-                  setGrid(next);
-                }}
-              >
-                Apply cost to all sizes
-              </button>
+            <div className="grid gap-2 rounded-xl bg-[#f7f8f7] p-3 sm:grid-cols-2">
+              <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <label className="min-w-[8rem] flex-1 text-[13px] font-medium text-ink-muted">
+                  Price (what customer pays)
+                  <input
+                    className={`${field} mt-1`}
+                    inputMode="numeric"
+                    placeholder="e.g. 4990"
+                    value={bulkPrice}
+                    onChange={(e) => setBulkPrice(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="h-11 shrink-0 rounded-xl border border-[var(--admin-line)] bg-white px-4 text-sm font-medium"
+                  onClick={() => {
+                    if (!bulkPrice.trim()) return;
+                    applyToAll({ price: bulkPrice.trim() });
+                    toast.success("Price applied to all sizes");
+                  }}
+                >
+                  Apply price to all
+                </button>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <label className="min-w-[8rem] flex-1 text-[13px] font-medium text-ink-muted">
+                  Cost (what you pay)
+                  <input
+                    className={`${field} mt-1`}
+                    inputMode="numeric"
+                    placeholder="e.g. 2800"
+                    value={bulkCost}
+                    onChange={(e) => setBulkCost(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="h-11 shrink-0 rounded-xl border border-[var(--admin-line)] bg-white px-4 text-sm font-medium"
+                  onClick={() => {
+                    if (!bulkCost.trim()) return;
+                    applyToAll({ cost: bulkCost.trim() });
+                    toast.success("Cost applied to all sizes");
+                  }}
+                >
+                  Apply cost to all
+                </button>
+              </div>
             </div>
-            <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-xl border border-[var(--admin-line)]">
+            <div
+              className={`max-w-full overflow-x-auto overscroll-x-contain rounded-xl border border-[var(--admin-line)] ${
+                keys.length > 8 ? "max-h-[28rem] overflow-y-auto overscroll-y-contain" : ""
+              }`}
+            >
               <table className="variant-grid min-w-full text-left text-sm">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-white shadow-[inset_0_-1px_0_#e7ebe8]">
                   <tr>
                     <th>Color</th>
                     <th>{systemShort}</th>

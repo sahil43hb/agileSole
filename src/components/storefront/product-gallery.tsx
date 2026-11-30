@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ImageLightbox } from "@/components/ui/image-lightbox";
 
 const LENS = 168;
 const ZOOM = 2.4;
@@ -28,16 +29,14 @@ export function ProductGallery({ images, title, activeSrc }: { images: string[];
     setIndex(i);
   }
 
-  useEffect(() => {
-    if (!lightbox) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setLightbox(false);
-      if (e.key === "ArrowRight") setIndex((i) => Math.min(images.length - 1, i + 1));
-      if (e.key === "ArrowLeft") setIndex((i) => Math.max(0, i - 1));
+  function openLightbox() {
+    const i = images.indexOf(src);
+    if (i >= 0) {
+      setPicked(true);
+      setIndex(i);
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightbox, images.length]);
+    setLightbox(true);
+  }
 
   const move = useCallback((clientX: number, clientY: number) => {
     const el = boxRef.current;
@@ -83,14 +82,14 @@ export function ProductGallery({ images, title, activeSrc }: { images: string[];
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
           onMouseMove={(e) => move(e.clientX, e.clientY)}
-          onClick={() => setLightbox(true)}
+          onClick={openLightbox}
           role="button"
           tabIndex={0}
           aria-label="Zoom product image"
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              setLightbox(true);
+              openLightbox();
             }
           }}
         >
@@ -166,19 +165,17 @@ export function ProductGallery({ images, title, activeSrc }: { images: string[];
         </div>
       ) : null}
 
-      {lightbox ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/85 p-4" onClick={() => setLightbox(false)}>
-          <button
-            type="button"
-            aria-label="Close"
-            className="absolute end-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white text-ink"
-            onClick={() => setLightbox(false)}
-          >
-            <X className="h-4 w-4" />
-          </button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={title} className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
-        </div>
+      {lightbox && images.length ? (
+        <ImageLightbox
+          images={images}
+          index={index}
+          alt={title}
+          onClose={() => setLightbox(false)}
+          onIndex={(i) => {
+            setPicked(true);
+            setIndex(i);
+          }}
+        />
       ) : null}
     </div>
   );

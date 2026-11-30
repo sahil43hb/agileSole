@@ -24,7 +24,7 @@ const FALLBACK: Record<string, string[]> = {
 };
 
 export const DEFAULT_SIZE_SYSTEM: SizeSystem = "pk";
-export const DEFAULT_SIZE_CHART = "kids-eu";
+export const DEFAULT_SIZE_CHART = "women-eu";
 
 export function parseSizeSystem(value: unknown, fallback: SizeSystem = "eu"): SizeSystem {
   return SIZE_SYSTEMS.includes(value as SizeSystem) ? (value as SizeSystem) : fallback;
